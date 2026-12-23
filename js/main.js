@@ -17,7 +17,9 @@ import * as store from './store.js';
 import { makeBackup, openBackup, restoreBackup } from './backup.js';
 import { importFiles, exportAnnotated, folderShelves, filesFromDrop } from './library.js';
 import { fromFor, fromOf, relay } from './leaves.js';
-import { openPdf, samplePages, TONE_V } from './pdfdoc.js';
+import { samplePages, TONE_V } from './pdfdoc.js';
+import { openStoredDocument } from './document.js';
+import { bookFormat, mimeFor } from './formats.js';
 import { coverCut } from './text.js';
 import { GROUPS, ORDERS, layout as arrangeLayout, sortBooks, loadShelves, saveShelves, reconcileShelves, newShelfId, seedManualOrder, orderBetween } from './arrange.js';
 import {
@@ -308,7 +310,7 @@ class App {
         if (!blob || blob.size > 150e6) continue;
         let doc = null;
         try {
-          doc = await openPdf(await blob.arrayBuffer());
+          doc = await openStoredDocument(blob, m);
           const cut = uncut(m) ? await coverCut(doc) : null;
           const { tone, inner } = await samplePages(doc, cut || fromOf(m));
           // the library may have been reloaded meanwhile: write to the book as it is now
@@ -824,6 +826,14 @@ class App {
   async exportBook(meta) {
     try {
       this.ui.toast('Exporting…', 6000);
+      const format = bookFormat(meta);
+      if (format !== 'pdf') {
+        const original = await store.getFile(meta.id);
+        if (!original) throw new Error('The original book file is missing.');
+        const name = meta.fileName || `${meta.title || 'book'}.${format}`;
+        if (await this.giveFile(new File([original], name, { type: mimeFor(format) }), meta.title)) this.ui.toast('Original exported; marks remain in Folio.');
+        return;
+      }
       const { blob, name, count } = await exportAnnotated(meta);
       if (await this.giveFile(new File([blob], name, { type: 'application/pdf' }), meta.title)) this.ui.toast(count ? `Exported with ${count} mark${count === 1 ? '' : 's'}` : 'Exported');
     } catch (err) {
@@ -886,7 +896,7 @@ class App {
       this.shelves = loadShelves();
       const parts = [`${res.added.length} added`];
       if (res.joined) parts.push(`${res.joined} already here`);
-      if (res.lost.length) parts.push(`no PDF for ${res.lost.slice(0, 2).join(', ')}${res.lost.length > 2 ? ` and ${res.lost.length - 2} more` : ''}`);
+      if (res.lost.length) parts.push(`no book file for ${res.lost.slice(0, 2).join(', ')}${res.lost.length > 2 ? ` and ${res.lost.length - 2} more` : ''}`);
       this.ui.toast(parts.join(', '), res.lost.length ? 9000 : 3000);
       if (this.reader.isOpen) {
         this.metas = await store.listBooks().then((all) => all.map((m) => this.metas.find((x) => x.id === m.id) || m)); // (the open book stays the same object)
@@ -921,7 +931,7 @@ class App {
   async takeFolder(files, pathOf) {
     let groups = folderShelves(files, pathOf);
     if (!groups.length) {
-      this.ui.toast('No PDFs in that folder', 2600);
+      this.ui.toast('No supported books in that folder', 2600);
       return;
     }
     // without folder paths (an older iPad) the files still make one new shelf; loose files dropped beside

@@ -4,6 +4,7 @@
 import { loadShelves, saveShelves } from './arrange.js';
 import { fromOf, relay } from './leaves.js';
 import * as store from './store.js';
+import { bookFormat, mimeFor, formatOf } from './formats.js';
 import { unzip, zip } from './zip.js';
 
 const VERSION = 1;
@@ -16,16 +17,18 @@ export async function makeBackup(metas, step = () => {}) {
   const marks = {};
   const names = new Set();
   for (const m of metas) {
-    const pdf = await store.getFile(m.id);
-    if (!pdf) continue;
+    const original = await store.getFile(m.id);
+    if (!original) continue;
+    const format = bookFormat(m, original);
     const base = [m.author, m.title].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 110) || m.id;
     let name = base;
     for (let k = 2; names.has(name.toLowerCase()); k++) name = `${base} (${k})`;
     names.add(name.toLowerCase());
     const cover = await store.getCover(m.id);
-    files.push({ name: `PDFs/${name}.pdf`, blob: pdf, title: m.title });
+    const path = `${format === 'pdf' ? 'PDFs' : 'Books'}/${name}.${format}`;
+    files.push({ name: path, blob: original, title: m.title });
     if (cover) files.push({ name: `covers/${m.id}.jpg`, blob: cover, title: m.title });
-    books.push({ ...m, file: `PDFs/${name}.pdf` });
+    books.push({ ...m, format, file: path });
     const its = await store.getMarks(m.id);
     if (its.size) marks[m.id] = [...its];
   }
@@ -87,18 +90,19 @@ export async function restoreBackup({ parts, lib }, metas, step = () => {}) {
       res.joined++;
       continue;
     }
-    const pdf = parts.get(file);
-    if (!pdf) {
+    const original = parts.get(file);
+    if (!original) {
       res.lost.push(was.title);
       continue;
     }
     const s = shelfFor(was.shelf, was.shelfName);
-    const meta = { ...was, shelf: s ? s.id : null, shelfName: s ? s.name : null };
+    const format = formatOf(was) || formatOf({ name: file }) || 'pdf';
+    const meta = { ...was, format, shelf: s ? s.id : null, shelfName: s ? s.name : null };
     if (ids.has(meta.id)) meta.id = `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
     ids.add(meta.id);
     const cover = parts.get(`covers/${was.id}.jpg`);
     // (copies: slices of the chosen file would be gone with it)
-    await store.addBook(meta, new Blob([await pdf.arrayBuffer()], { type: 'application/pdf' }), cover && new Blob([await cover.arrayBuffer()], { type: 'image/jpeg' }));
+    await store.addBook(meta, new Blob([await original.arrayBuffer()], { type: mimeFor(format) }), cover && new Blob([await cover.arrayBuffer()], { type: 'image/jpeg' }));
     for (const [page, strokes] of marks) await store.putMarks(meta.id, page, strokes);
     if (meta.fingerprint) here.set(meta.fingerprint, meta);
     res.added.push(meta);

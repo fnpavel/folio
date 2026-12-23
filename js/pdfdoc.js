@@ -41,9 +41,9 @@ export async function readMeta(doc, fileName) {
   author = clean(author);
   // Titles like "Microsoft Word - foo.docx" or file paths are useless — prefer the file name.
   // "Author - Title.pdf" is a common naming scheme
-  const base = (fileName || '').replace(/\.pdf$/i, '').replace(/_/g, ' ').trim();
+  const base = (fileName || '').replace(/\.(pdf|epub|djvu?)$/i, '').replace(/_/g, ' ').trim();
   const named = base.match(/^(.{2,60}?)\s+[-–—]\s+(.{2,})$/);
-  const looksLikeFile = /\.(docx?|pdf|tex|indd|pages|html?|txt|rtf|odt|md|qxd)$/i.test(title) || /^(microsoft word|untitled|document\d*$)/i.test(title);
+  const looksLikeFile = /\.(docx?|pdf|epub|djvu?|tex|indd|pages|html?|txt|rtf|odt|md|qxd)$/i.test(title) || /^(microsoft word|untitled|document\d*$)/i.test(title);
   if (!title || looksLikeFile || title.length < 2) {
     if (named) {
       title = named[2].trim();
@@ -78,7 +78,7 @@ async function usualShape(doc) {
 export function prettyFileName(name = 'Untitled') {
   return (
     name
-      .replace(/\.pdf$/i, '')
+      .replace(/\.(pdf|epub|djvu?)$/i, '')
       .replace(/[_]+/g, ' ')
       .replace(/\s*-\s*/g, ' – ')
       .replace(/\s+/g, ' ')
@@ -98,7 +98,7 @@ export async function readOutline(doc) {
         try {
           let dest = it.dest;
           if (typeof dest === 'string') dest = await doc.getDestination(dest);
-          if (Array.isArray(dest) && dest[0]) {
+          if (Array.isArray(dest) && dest[0] != null) {
             page = typeof dest[0] === 'number' ? dest[0] + 1 : (await doc.getPageIndex(dest[0])) + 1;
           }
         } catch {}

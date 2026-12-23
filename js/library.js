@@ -1,6 +1,8 @@
 // Import PDFs into the library and export them back out with annotations flattened in.
 
-import { openPdf, readMeta, readOutline, renderPageToCanvas, analyseCover, canvasToBlob } from './pdfdoc.js';
+import { readMeta, readOutline, renderPageToCanvas, analyseCover, canvasToBlob } from './pdfdoc.js';
+import { openDocument } from './document.js';
+import { formatOf, mimeFor, fingerprint, bookFormat, stem } from './formats.js';
 import { chooseLook } from './textures.js';
 import { bookDims } from './book3d.js';
 import { strokePolygons, strokeLook } from './ink.js';
@@ -30,7 +32,8 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
   const list = [...files];
   for (let i = 0; i < list.length; i++) {
     const file = list[i];
-    if (!/pdf/i.test(file.type) && !/\.pdf$/i.test(file.name)) {
+    const format = formatOf(file);
+    if (!format) {
       skipped.push(file.name);
       continue;
     }
@@ -38,8 +41,8 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
     let doc = null;
     try {
       const buf = await file.arrayBuffer();
-      doc = await openPdf(buf);
-      const fp = `${(doc.fingerprints && doc.fingerprints[0]) || ''}:${file.size}`;
+      doc = await openDocument(buf, format);
+      const fp = await fingerprint(doc, buf, format, file.size);
       if (known.has(fp)) {
         skipped.push(file.name);
         if (byPrint.has(fp)) already.push({ meta: byPrint.get(fp), file });
@@ -64,6 +67,7 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
         pageH: m.pageH,
         size: file.size,
         fileName: file.name,
+        format,
         addedAt: Date.now() + i,
         openedAt: 0,
         spread: 0,
@@ -78,7 +82,7 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
       };
       if (look.coverMode === 'image') meta.cut = await coverCut(doc).catch(() => undefined);
       if (fromFor(meta) > 1) meta.from = fromFor(meta);
-      await store.addBook(meta, new Blob([buf], { type: 'application/pdf' }), coverBlob);
+      await store.addBook(meta, new Blob([buf], { type: mimeFor(format) }), coverBlob);
       known.add(fp);
       added.push(meta);
       onAdded && onAdded(meta);
@@ -103,10 +107,10 @@ const HIDDEN = (seg) => seg.startsWith('.') || seg === '__MACOSX';
  */
 export function folderShelves(files, pathOf = (f) => f.webkitRelativePath || f.name) {
   const out = new Map();
-  const isPdf = (f) => /pdf/i.test(f.type) || /\.pdf$/i.test(f.name);
+  const isBook = (f) => !!formatOf(f);
   const list = [...files]
     .map((f) => ({ f, parts: pathOf(f).split('/').filter(Boolean) }))
-    .filter(({ f, parts }) => isPdf(f) && !parts.some(HIDDEN))
+    .filter(({ f, parts }) => isBook(f) && !parts.some(HIDDEN))
     .sort((a, b) => collator.compare(a.parts.join('/'), b.parts.join('/')));
   for (const { f, parts } of list) {
     const name = parts.length > 1 ? parts[0] : '';
@@ -189,6 +193,7 @@ function boxToPdf(u, v, page, boxAspect) {
 }
 
 export async function exportAnnotated(meta) {
+  if (bookFormat(meta) !== 'pdf') throw new Error('Annotated export is only available for PDFs.');
   const { PDFDocument, rgb, BlendMode } = await import('../vendor/pdf-lib/pdf-lib.esm.min.js');
   const blob = await store.getFile(meta.id);
   if (!blob) throw new Error('The PDF file is missing.');
@@ -235,6 +240,6 @@ export async function exportAnnotated(meta) {
     }
   }
   const out = await pdf.save();
-  const base = (meta.fileName || meta.title || 'book').replace(/\.pdf$/i, '');
+  const base = stem(meta.fileName || meta.title);
   return { blob: new Blob([out], { type: 'application/pdf' }), name: `${base} (annotated).pdf`, count };
 }

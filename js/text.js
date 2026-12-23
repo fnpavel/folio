@@ -503,6 +503,8 @@ const SOME = 14; // pages in a row, in two places: enough to tell
  */
 export async function coverCut(doc) {
   const N = doc.numPages;
+  if (doc.format === 'epub') return Math.min(2, N);
+  if (doc.format === 'djvu') return Math.min(3, N);
   if (N < 3) return N;
   const votes = [0, 0]; // odd numbers stand on the PDF's odd pages, on its even ones
   const labels = await pdfNames(doc);

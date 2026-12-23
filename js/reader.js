@@ -13,7 +13,8 @@ import { firstInside, leavesOf, moved, onRight, pageOf, pagesAt, spreadOf } from
 import { FLAG, flagsOf, makeFlagMesh, flagMatrix, flagScreenBox, pickBox } from './markers.js';
 import { applyPaper } from './paper.js';
 import { InkLayer } from './ink.js';
-import { openPdf, renderQueue, readOutline } from './pdfdoc.js';
+import { renderQueue, readOutline } from './pdfdoc.js';
+import { openStoredDocument } from './document.js';
 import * as pagestore from './pagestore.js';
 import { canvasTexture, standInPage } from './textures.js';
 import * as store from './store.js';
@@ -205,12 +206,9 @@ export class Reader {
       this.heavy = true;
       this.prefetchSpread(this.sTarget, 0); // (those there are, already)
     });
-    Promise.all([store.getFile(this.meta.id), known])
-      .then(([blob]) => {
-        if (!blob) throw new Error('The PDF file for this book is missing.');
-        return blob.arrayBuffer();
-      })
-      .then((buf) => openPdf(buf))
+    const meta = this.meta;
+    Promise.all([store.getFile(meta.id), known])
+      .then(([blob]) => openStoredDocument(blob, meta))
       .then((doc) => {
         if (!this.active || this.visit !== visit) {
           doc.destroy();
@@ -226,13 +224,15 @@ export class Reader {
         this.requestPage(d.from, 1);
         this.requestPage(d.from - 1, 1);
         readOutline(doc).then((o) => {
+          if (this.visit !== visit) return;
           this.outline = o;
           app.ui.onOutline && app.ui.onOutline(o);
         });
       })
       .catch((err) => {
+        if (this.visit !== visit) return;
         console.error(err);
-        app.ui.toast(err.message || 'Could not open this PDF.');
+        app.ui.toast(err.message || 'Could not open this book.');
       });
 
     this.meta.openedAt = Date.now();

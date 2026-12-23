@@ -76,7 +76,8 @@ export async function zip(files, step = () => {}) {
 }
 
 /** What is in an archive: Map(name → Blob), slices of it. (Repacked by another program, its files may be squeezed: undone.) */
-export async function unzip(file) {
+export async function unzip(file, { maxBytes = Infinity, maxEntries = Infinity } = {}) {
+  let total = 0, entries = 0;
   const view = async (a, b) => new DataView(await file.slice(Math.max(0, a), b).arrayBuffer());
   const tail = await view(file.size - 66000, file.size);
   let e = tail.byteLength - 22;
@@ -111,11 +112,30 @@ export async function unzip(file) {
     }
     p += 46 + n + x + d.getUint16(p + 32, true);
     if (name.endsWith('/')) continue;
+    if (++entries > maxEntries || total + full > maxBytes) throw new Error('ZIP archive is too large.');
+    if (Number.isFinite(maxBytes) && (from < 0 || from + 30 > file.size)) throw new Error('Invalid ZIP entry.');
     const h = await view(from, from + 30);
     const start = from + 30 + h.getUint16(26, true) + h.getUint16(28, true);
     let blob = file.slice(start, start + len);
-    if (how === 8) blob = await new Response(blob.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+    if (how === 8 && Number.isFinite(maxBytes)) {
+      const reader = blob.stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+      const chunks = [];
+      let actual = 0;
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          actual += value.byteLength;
+          if (actual > full || total + actual > maxBytes) throw new Error('ZIP archive is too large or malformed.');
+          chunks.push(value);
+        }
+      } catch (error) { await reader.cancel().catch(() => {}); throw error; }
+      finally { reader.releaseLock(); }
+      blob = new Blob(chunks);
+    } else if (how === 8) blob = await new Response(blob.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
     else if (how) continue;
+    if (Number.isFinite(maxBytes) && blob.size !== full) throw new Error('Malformed ZIP entry: ' + name);
+    total += blob.size;
     out.set(name, blob);
   }
   return out;
