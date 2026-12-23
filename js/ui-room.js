@@ -1,3 +1,4 @@
+import { preferences } from './preferences.js';
 // The room: what light you read by, the wall, the board the books stand on.
 import { ICON, nameIt } from './icons.js';
 import { DIM, LIGHTS } from './lighting.js';
@@ -93,7 +94,7 @@ export class RoomUI {
   get minutes() {
     let m = 25;
     try {
-      m = parseInt(localStorage.getItem(CANDLE_KEY), 10);
+      m = parseInt(preferences.getItem(CANDLE_KEY), 10);
     } catch {
       /* not remembered */
     }
@@ -101,7 +102,7 @@ export class RoomUI {
   }
   set minutes(m) {
     try {
-      localStorage.setItem(CANDLE_KEY, String(m));
+      preferences.setItem(CANDLE_KEY, String(m));
     } catch {
       /* not remembered */
     }

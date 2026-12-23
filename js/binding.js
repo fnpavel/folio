@@ -1,3 +1,4 @@
+import { preferences } from './preferences.js';
 // What everything on the shelf is made of: bookcloth and leather with titles and decorations stamped into them, and
 // the plainer things beside them (silk, page edges, flags, labels, the plank). One shader draws them all, in the
 // room's light (roomlight.js), mirroring the room where they are glossy (room.js).
@@ -24,7 +25,7 @@ export const bindingKind = (look) => (look && BINDINGS[look.material] ? look.mat
 /** What new books are bound in (the last "use for all books" choice). */
 export function defaultBinding() {
   try {
-    const k = localStorage.getItem('folio.binding');
+    const k = preferences.getItem('folio.binding');
     return BINDINGS[k] ? k : 'cloth';
   } catch {
     return 'cloth';
@@ -32,7 +33,7 @@ export function defaultBinding() {
 }
 export function setDefaultBinding(kind) {
   try {
-    localStorage.setItem('folio.binding', kind);
+    preferences.setItem('folio.binding', kind);
   } catch {
     /* not remembered */
   }

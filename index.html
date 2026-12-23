@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Folio</title>
-<meta name="description" content="A personal PDF, EPUB and DjVu library: a 3D bookshelf and reader with highlighter, pen and pencil, fully offline.">
+<meta name="description" content="A personal PDF, EPUB and DjVu library: a 3D bookshelf and reader with highlighter, pen and pencil, with original books stored in their own folders.">
 <meta name="theme-color" content="#e6e3db">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -20,6 +20,8 @@
 <!-- .s: only on the shelf; .r: only while a book is open. Icons and names: ui.js -->
 <body data-theme="light" data-mode="shelf">
 <canvas id="stage" aria-label="Bookshelf"></canvas>
+<p id="startup" role="status" style="position:fixed;z-index:1000;left:16px;right:16px;bottom:60px;font:14px system-ui;overflow-wrap:anywhere">Connecting to local Folio…</p>
+<script>if (location.protocol === "file:") document.getElementById("startup").textContent = "To start Folio, double-click Start-Folio.cmd in its folder. Opening index.html directly cannot access the local library.";</script>
 
 <header id="bar">
   <div class="cap">
@@ -118,10 +120,8 @@
 <button type="button" id="flag-tip" hidden></button>
 <div id="toast" role="status" aria-live="polite"><span></span><i></i></div>
 <div id="drop" hidden><span data-i="plus"></span></div>
-<input type="file" id="file-input" accept="application/pdf,application/epub+zip,image/vnd.djvu,.pdf,.epub,.djvu,.djv" multiple hidden>
-<input type="file" id="folder-input" webkitdirectory multiple hidden>
 <input type="file" id="backup-input" accept=".zip,application/zip" hidden>
 
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/bootstrap.js"></script>
 </body>
 </html>

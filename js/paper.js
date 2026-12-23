@@ -1,3 +1,4 @@
+import { preferences } from './preferences.js';
 // Paper: what a book is printed on, and the state it is in.
 //
 // A paper is a type (book wove, bright offset, antique, laid, Bible, newsprint, coated): its own sheet, made fibre by
@@ -62,7 +63,7 @@ const WEAR_KEY = 'folio.wearLiving';
 /** The library's paper: { type, gsm?, surface?, shade?, age?, wear? } (missing values: the type's defaults). */
 export function loadLibraryPaper() {
   try {
-    const v = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+    const v = JSON.parse(preferences.getItem(LS_KEY) || 'null');
     if (v && PAPER_TYPES[v.type]) return v;
   } catch {
     /* default */
@@ -71,7 +72,7 @@ export function loadLibraryPaper() {
 }
 export function saveLibraryPaper(p) {
   try {
-    localStorage.setItem(LS_KEY, JSON.stringify(p));
+    preferences.setItem(LS_KEY, JSON.stringify(p));
   } catch {
     /* not remembered */
   }
@@ -79,14 +80,14 @@ export function saveLibraryPaper(p) {
 /** "Books wear as you read them" (finger soil on the leaves you turned, a little more wear the more you read). */
 export function loadLivingWear() {
   try {
-    return localStorage.getItem(WEAR_KEY) === '1';
+    return preferences.getItem(WEAR_KEY) === '1';
   } catch {
     return false;
   }
 }
 export function saveLivingWear(on) {
   try {
-    localStorage.setItem(WEAR_KEY, on ? '1' : '0');
+    preferences.setItem(WEAR_KEY, on ? '1' : '0');
   } catch {
     /* not remembered */
   }

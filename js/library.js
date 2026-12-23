@@ -2,7 +2,7 @@
 
 import { readMeta, readOutline, renderPageToCanvas, analyseCover, canvasToBlob } from './pdfdoc.js';
 import { openDocument } from './document.js';
-import { formatOf, mimeFor, fingerprint, bookFormat, stem } from './formats.js';
+import { formatOf, fingerprint, bookFormat, stem } from './formats.js';
 import { chooseLook } from './textures.js';
 import { bookDims } from './book3d.js';
 import { strokePolygons, strokeLook } from './ink.js';
@@ -82,7 +82,7 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
       };
       if (look.coverMode === 'image') meta.cut = await coverCut(doc).catch(() => undefined);
       if (fromFor(meta) > 1) meta.from = fromFor(meta);
-      await store.addBook(meta, new Blob([buf], { type: mimeFor(format) }), coverBlob);
+      Object.assign(meta, await store.addBook(meta, file, coverBlob));
       known.add(fp);
       added.push(meta);
       onAdded && onAdded(meta);
@@ -123,37 +123,6 @@ export function folderShelves(files, pathOf = (f) => f.webkitRelativePath || f.n
   return [...out.values()];
 }
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
-
-/** Every file under the folders dropped on the page (desktop browsers), as [File, "Folder/Sub/file.pdf"]. */
-export async function filesFromDrop(items) {
-  const entries = [...items].map((it) => (it.webkitGetAsEntry ? it.webkitGetAsEntry() : null)).filter(Boolean);
-  const out = [];
-  const readAll = (dir) =>
-    new Promise((resolve) => {
-      const reader = dir.createReader();
-      const all = [];
-      const more = () =>
-        reader.readEntries(
-          (batch) => {
-            if (!batch.length) return resolve(all);
-            all.push(...batch);
-            more();
-          },
-          () => resolve(all),
-        );
-      more();
-    });
-  const walk = async (entry, path) => {
-    if (entry.isFile) {
-      const file = await new Promise((res) => entry.file(res, () => res(null)));
-      if (file) out.push([file, path + entry.name]);
-    } else if (entry.isDirectory && !HIDDEN(entry.name)) {
-      for (const child of await readAll(entry)) await walk(child, `${path}${entry.name}/`);
-    }
-  };
-  for (const e of entries) await walk(e, '');
-  return { pairs: out, hasFolder: entries.some((e) => e.isDirectory) };
-}
 
 /** Map a point in the book's page box (u across, v down) to PDF user space for this page. */
 function boxToPdf(u, v, page, boxAspect) {

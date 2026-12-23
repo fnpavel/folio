@@ -1,3 +1,4 @@
+import { preferences } from './preferences.js';
 // Reading lights. A candle for a timed sitting, and room lights you switch on and leave on: an oil lamp, a banker's
 // lamp, a fire off to one side, a sunny window or a rainy one (lights.js), each with a few settings kept inside what
 // that real source can do: warmth (or time of day), brightness, side, liveliness.
@@ -73,7 +74,7 @@ export class Lighting {
   load() {
     const d = defaults();
     try {
-      const saved = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+      const saved = JSON.parse(preferences.getItem(LS_KEY) || 'null');
       if (saved) {
         if (LIGHTS[saved.choice]) d.choice = saved.choice;
         if (LIGHTS[saved.room] && !LIGHTS[saved.room].timer) d.room = saved.room;
@@ -88,7 +89,7 @@ export class Lighting {
   }
   save() {
     try {
-      localStorage.setItem(LS_KEY, JSON.stringify(this.store));
+      preferences.setItem(LS_KEY, JSON.stringify(this.store));
     } catch {
       /* not remembered */
     }

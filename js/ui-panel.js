@@ -245,7 +245,11 @@ export class PanelUI {
          <section><h3>Paper</h3><div id="pe-lib"></div></section>
          <section><div class="line"><span>Wears as you read</span><button type="button" class="switch" id="st-wear" role="switch" aria-checked="${app.livingWear}" aria-label="Books wear as you read them"></button></div></section>
          <section><h3>New books</h3><div class="kinds" id="st-bind" role="radiogroup" aria-label="Binding for new books">${this.kinds(defaultBinding(), '#6b2238')}</div></section>
-         <section><div class="line"><span>Storage</span><span class="quiet" id="st-storage"></span></div><div class="meter"><i id="st-bar"></i></div><div class="line" style="margin-top:6px"><span>Backup</span><span style="display:flex"><button type="button" class="ib" id="st-save" aria-label="Save everything in one file" title="Save everything in one file"${app.metas.length ? '' : ' disabled'}>${ICON.keep}</button><button type="button" class="ib" id="st-back" aria-label="Bring a backup back" title="Bring a backup back">${ICON.bring}</button></span></div><p class="quiet" id="st-keep" hidden>Add Folio to the Home Screen to keep your books safe.</p></section>
+         <section><div class="line"><span>Library data</span><span class="quiet" id="st-storage">…</span></div>
+           <p class="quiet" id="st-path" style="overflow-wrap:anywhere;user-select:text"></p>
+           <button type="button" class="btn" id="st-folder">Open application library folder</button>
+           <button type="button" class="btn" id="st-relink" style="margin-top:6px">Relink missing books from a folder</button>
+           <div class="line" style="margin-top:12px"><span>Metadata backup</span><span style="display:flex"><button type="button" class="ib" id="st-save" aria-label="Save metadata and annotations" title="Save metadata and annotations"${app.metas.length ? '' : ' disabled'}>${ICON.keep}</button><button type="button" class="ib" id="st-back" aria-label="Restore a backup" title="Restore a backup">${ICON.bring}</button></span></div><p class="quiet">Original books stay in their folders. Backups contain metadata and marks, not books.</p></section>
        </div>
        <div data-pane="help">${HOW}</div>`,
     );
@@ -258,6 +262,8 @@ export class PanelUI {
     });
     body.querySelector('#st-save').addEventListener('click', () => app.backUp());
     body.querySelector('#st-back').addEventListener('click', () => $('backup-input').click());
+    body.querySelector('#st-folder').addEventListener('click', () => app.openLibraryFolder());
+    body.querySelector('#st-relink').addEventListener('click', () => app.relinkFolder());
     const bind = body.querySelector('#st-bind');
     bind.addEventListener('click', (e) => {
       const b = e.target.closest('[data-material]');
@@ -265,17 +271,10 @@ export class PanelUI {
       setDefaultBinding(b.dataset.material);
       choose(bind, 'material', b.dataset.material);
     });
-    const { storage } = navigator;
-    Promise.all([storage && storage.estimate ? storage.estimate() : null, storage && storage.persisted ? storage.persisted() : null])
-      .then(([est, kept]) => {
-        if (est && est.usage != null) {
-          body.querySelector('#st-storage').textContent = est.quota ? `${bytes(est.usage)} of ${bytes(est.quota)}` : bytes(est.usage);
-          if (est.quota) body.querySelector('#st-bar').style.width = `${Math.max(1, (100 * est.usage) / est.quota).toFixed(1)}%`;
-        }
-        // (the one thing that has to be said: the browser may clear it all unless the app is on the Home Screen)
-        body.querySelector('#st-keep').hidden = kept !== false;
-      })
-      .catch(() => {});
+    store.storageInfo().then(info => {
+      body.querySelector('#st-storage').textContent = bytes(info.bytes);
+      body.querySelector('#st-path').textContent = info.path;
+    }).catch(() => {});
   }
 
   tabs(body, tab, then) {
@@ -376,7 +375,11 @@ export class PanelUI {
          <section><div class="covers" id="d-covers"></div></section>
          <section><h3>Paper</h3><div id="pe-book"></div><button type="button" class="btn" data-act="paper-lib"${meta.paper ? '' : ' hidden'}>Like the others</button></section>
          <section><p class="quiet">${esc(meta.fileName || '')}<br>${bytes(meta.size)}, ${meta.pages} pages</p>
-           <div class="confirm" style="margin-top:12px"><button type="button" class="btn" data-act="export" aria-label="${['epub','djvu'].includes(meta.format) ? 'Export original (marks stay in Folio)' : 'Export the PDF with its marks'}" title="${['epub','djvu'].includes(meta.format) ? 'Export original (marks stay in Folio)' : 'Export the PDF with its marks'}" style="flex:1">${ICON.share}</button><div style="flex:1">${binRow('remove', 'Remove the book', 'Remove it, with its marks')}</div></div></section>
+           <p class="quiet" style="overflow-wrap:anywhere;user-select:text">${esc(meta.sourcePath || 'Original file not linked')}</p>
+           ${meta.sourceAvailable ? '' : '<p class="quiet">Original missing, unlinked or changed.</p>'}
+           <div class="confirm"><button type="button" class="btn" data-act="reveal" ${meta.sourceAvailable ? '' : 'disabled'}>Show original</button><button type="button" class="btn" data-act="relink">Relink original</button></div>
+           ${meta.shortcut ? `<p class="quiet" style="overflow-wrap:anywhere">Shortcut: ${esc(meta.shortcut)}</p>` : ''}
+           <div class="confirm" style="margin-top:12px"><button type="button" class="btn" data-act="export" aria-label="${['epub','djvu'].includes(meta.format) ? 'Export original (marks stay in Folio)' : 'Export the PDF with its marks'}" title="${['epub','djvu'].includes(meta.format) ? 'Export original (marks stay in Folio)' : 'Export the PDF with its marks'}" style="flex:1">${ICON.share}</button><div style="flex:1">${binRow('remove', 'Remove from Folio', 'Remove its metadata and marks; keep the original file')}</div></div></section>
        </div>`,
     );
     $('panel-name').textContent = meta.title;
@@ -446,6 +449,8 @@ export class PanelUI {
     typing(sec);
     sec.addEventListener('change', () => app.setBookSection(meta, sec.value));
     q('[data-act="export"]').addEventListener('click', () => app.exportBook(meta));
+    q('[data-act="reveal"]').addEventListener('click', () => app.revealBook(meta));
+    q('[data-act="relink"]').addEventListener('click', () => app.relinkBook(meta));
     ask(body, 'remove', () => {
       this.closePanel();
       app.removeBook(meta);

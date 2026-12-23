@@ -14,8 +14,10 @@ import { restyleBookMaterials } from './book3d.js';
 import { UI } from './ui.js';
 import { Loupe } from './loupe.js';
 import * as store from './store.js';
+import { preferences } from './preferences.js';
+import { pick } from './local-api.js';
 import { makeBackup, openBackup, restoreBackup } from './backup.js';
-import { importFiles, exportAnnotated, folderShelves, filesFromDrop } from './library.js';
+import { importFiles, exportAnnotated, folderShelves } from './library.js';
 import { fromFor, fromOf, relay } from './leaves.js';
 import { samplePages, TONE_V } from './pdfdoc.js';
 import { openStoredDocument } from './document.js';
@@ -35,7 +37,7 @@ const FOV = 18;
 
 function pref(key, fallback) {
   try {
-    const v = localStorage.getItem('folio.' + key);
+    const v = preferences.getItem('folio.' + key);
     return v ?? fallback;
   } catch {
     return fallback;
@@ -43,7 +45,7 @@ function pref(key, fallback) {
 }
 function setPref(key, value) {
   try {
-    localStorage.setItem('folio.' + key, value);
+    preferences.setItem('folio.' + key, value);
   } catch {}
 }
 
@@ -123,6 +125,7 @@ class App {
     this.initRenderer();
     this.initScene();
     this.ui = new UI(this);
+    window.addEventListener('folio-storage-error', e => this.ui.toast('Could not save library data: ' + e.detail, 9000));
     this.shelf = new Shelf(this);
     this.reader = new Reader(this);
     this.lighting = new Lighting(this);
@@ -871,6 +874,7 @@ class App {
     this.backing = true;
     try {
       this.saveNow();
+      await store.flush();
       const file = await makeBackup(this.metas, (i, n, title) => this.ui.toast(title || 'Backup', 60000, (i + 0.5) / n));
       this.ui.hideToast();
       if (await this.giveFile(file, 'Folio')) this.ui.toast(`${this.metas.length} ${this.metas.length === 1 ? 'book' : 'books'} saved`, 3000);
@@ -890,13 +894,14 @@ class App {
       this.saveNow();
       const res = await restoreBackup(back, this.metas, (i, n, title) => this.ui.toast(title, 60000, (i + 0.5) / n));
       if (res.settings) {
+        await store.flush();
         location.reload(); // (the settings came along: they count from the start)
         return;
       }
       this.shelves = loadShelves();
       const parts = [`${res.added.length} added`];
       if (res.joined) parts.push(`${res.joined} already here`);
-      if (res.lost.length) parts.push(`no book file for ${res.lost.slice(0, 2).join(', ')}${res.lost.length > 2 ? ` and ${res.lost.length - 2} more` : ''}`);
+      if (res.lost.length) parts.push(`original needs relinking: ${res.lost.slice(0, 2).join(', ')}${res.lost.length > 2 ? ` and ${res.lost.length - 2} more` : ''}`);
       this.ui.toast(parts.join(', '), res.lost.length ? 9000 : 3000);
       if (this.reader.isOpen) {
         this.metas = await store.listBooks().then((all) => all.map((m) => this.metas.find((x) => x.id === m.id) || m)); // (the open book stays the same object)
@@ -907,16 +912,53 @@ class App {
     });
   }
 
-  pickFiles() {
-    const input = document.getElementById('file-input');
-    input.value = '';
-    input.click();
+  async pickFiles() {
+    try {
+      const files = await pick('files');
+      if (files.length) this.addFiles(files);
+    } catch (error) { this.ui.toast(error.message, 7000); }
   }
 
-  pickFolder() {
-    const input = document.getElementById('folder-input');
-    input.value = '';
-    input.click();
+  async pickFolder() {
+    try {
+      const files = await pick('folder');
+      if (files.length) this.addFolder(files);
+      else this.ui.toast('No supported books selected', 2600);
+    } catch (error) { this.ui.toast(error.message, 7000); }
+  }
+
+  async relinkBook(meta) {
+    try {
+      const [file] = await pick('one');
+      if (!file) return;
+      const updated = await store.relink(meta.id, file);
+      Object.assign(meta, updated);
+      this.ui.toast(this.reader.isOpen ? 'Original relinked. Close and reopen the book.' : 'Original file and shortcut relinked.', 4000);
+      this.ui.openDetails(meta);
+    } catch (error) { this.ui.toast('Could not relink: ' + error.message, 8000); }
+  }
+
+  async relinkFolder() {
+    try {
+      this.ui.toast('Select a folder containing the original books', 5000);
+      const result = await store.relinkFolder();
+      if (result.cancelled) return;
+      for (const book of result.linked) {
+        const meta = this.metas.find(m => m.id === book.id);
+        if (meta) Object.assign(meta, book);
+      }
+      this.ui.toast(result.linked.length + ' original files relinked; ' + result.remaining + ' still missing', 6000);
+    } catch (error) { this.ui.toast('Could not relink: ' + error.message, 8000); }
+  }
+
+  async revealBook(meta) {
+    try { await store.revealOriginal(meta.id); }
+    catch (error) { this.ui.toast(error.message, 7000); }
+  }
+
+  async openLibraryFolder() {
+    try { await store.openData(); }
+    catch (error) { this.ui.toast(error.message, 7000); }
   }
 
   /**
@@ -1115,23 +1157,11 @@ class App {
     document.addEventListener('gesturestart', (e) => e.preventDefault());
     document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
     c.addEventListener('contextmenu', (e) => e.preventDefault());
-    const input = document.getElementById('file-input');
-    input.addEventListener('change', () => {
-      const files = [...(input.files || [])];
-      input.value = ''; // (so that the same file can be chosen again)
-      if (files.length) this.addFiles(files);
-    });
     const back = document.getElementById('backup-input');
     back.addEventListener('change', () => {
       const [file] = back.files || [];
       back.value = '';
       if (file) this.bringBack(file);
-    });
-    const folder = document.getElementById('folder-input');
-    folder.addEventListener('change', () => {
-      const files = [...(folder.files || [])];
-      folder.value = '';
-      if (files.length) this.addFolder(files);
     });
 
     c.addEventListener('pointerdown', (e) => this.onPointerDown(e));
@@ -1170,21 +1200,13 @@ class App {
       dragDepth = 0;
       drop.hidden = true;
       const files = [...(e.dataTransfer?.files || [])];
-      const items = e.dataTransfer?.items;
-      // a dropped folder becomes a shelf (the entries must be taken while the event lasts)
-      const walk = items && items.length && items[0].webkitGetAsEntry ? filesFromDrop(items) : null;
-      if (walk)
-        walk
-          .then(({ pairs, hasFolder }) => {
-            if (!hasFolder) return files.length && this.addFiles(files);
-            const paths = new Map(pairs);
-            return this.addFolder(
-              pairs.map((p) => p[0]),
-              (f) => paths.get(f),
-            );
-          })
-          .catch(() => files.length && this.addFiles(files));
-      else if (files.length) this.addFiles(files);
+      for (const file of files.filter(f => /\.zip$/i.test(f.name))) this.bringBack(file);
+      if (files.some(f => !/\.zip$/i.test(f.name))) {
+        // Browser drops do not expose absolute filesystem paths. Never copy
+        // a dropped book into Folio; use the native picker to link it.
+        this.ui.toast('Use Add books or Add a folder to link the original files.', 6000);
+        this.pickFiles();
+      }
     });
   }
 
@@ -1549,17 +1571,8 @@ const app = new App();
 window.folio = app;
 app.init().catch((err) => {
   console.error(err);
-  document.body.insertAdjacentHTML('beforeend', `<p style="position:fixed;left:16px;bottom:60px;font:12px monospace">Could not start: ${String(err.message || err)}</p>`);
+  const message = document.getElementById('startup');
+  if (message) { message.hidden = false; message.textContent = 'Could not start: ' + (err.message || err); }
 });
 
-// Offline support. Service workers need a secure context (https:// or localhost); add ?dev to the URL
-// while editing the app so a cached copy never shadows your changes.
-if ('serviceWorker' in navigator && window.isSecureContext) {
-  if (!new URLSearchParams(location.search).has('dev')) navigator.serviceWorker.register('sw.js').catch(() => {});
-  else
-    // ?dev: let go of a worker registered on an earlier visit, so its cache can't serve old files
-    navigator.serviceWorker
-      .getRegistrations()
-      .then((regs) => regs.forEach((r) => r.unregister()))
-      .catch(() => {});
-}
+// Folder mode is served from the local machine; no service worker is registered.

@@ -1,3 +1,4 @@
+import { preferences } from './preferences.js';
 // Annotations: freehand highlighters (multiplied like real ink), a pen and a pencil, stored in page-relative
 // coordinates (u across, v down from the top), rendered into per-page overlay textures.
 //
@@ -81,7 +82,7 @@ class InkSettings {
   constructor() {
     this.v = structuredClone(DEFAULTS);
     try {
-      const saved = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+      const saved = JSON.parse(preferences.getItem(LS_KEY) || 'null');
       if (saved) for (const t in DEFAULTS) Object.assign(this.v[t], saved[t] || {});
     } catch {
       /* private mode or corrupt — defaults */
@@ -94,7 +95,7 @@ class InkSettings {
   set(tool, key, value) {
     this.v[tool][key] = value;
     try {
-      localStorage.setItem(LS_KEY, JSON.stringify(this.v));
+      preferences.setItem(LS_KEY, JSON.stringify(this.v));
     } catch {
       /* not persisted this time */
     }

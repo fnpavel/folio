@@ -1,3 +1,4 @@
+import { preferences } from './preferences.js';
 // The tools in the tray, and what can be set about the one in hand: shown on a scrap of printed paper, in its own ink.
 import { ICON } from './icons.js';
 import { clamp } from './anim.js';
@@ -132,8 +133,8 @@ export class InkUI {
   /** Once: the tool bobs, to say there is more to it. */
   settingsHint() {
     try {
-      if (localStorage.getItem('folio.hint.ink')) return;
-      localStorage.setItem('folio.hint.ink', '1');
+      if (preferences.getItem('folio.hint.ink')) return;
+      preferences.setItem('folio.hint.ink', '1');
     } catch {
       return;
     }

@@ -1,3 +1,4 @@
+import { preferences } from './preferences.js';
 // How the books stand: grouped (like a library) and ordered.
 //
 //   group  'none'    one shelf
@@ -10,7 +11,7 @@
 // The first four give one row with sections (labels on the shelf's edge); 'shelves' gives a bookcase, a row
 // per shelf, each shelf in its own sections if its books carry one (an added folder's subfolders). The order
 // applies inside each section or shelf. Your shelves themselves are kept here too
-// (names and order in localStorage; each book carries its shelf's id and name, so a book always finds its
+// (names and order in preferences; each book carries its shelf's id and name, so a book always finds its
 // shelf again).
 
 import { readTo } from './leaves.js';
@@ -137,7 +138,7 @@ export function sortBooks(list, order, reverse = false, marks = new Map()) {
 const SHELVES_KEY = 'folio.shelves';
 export function loadShelves() {
   try {
-    const v = JSON.parse(localStorage.getItem(SHELVES_KEY) || '[]');
+    const v = JSON.parse(preferences.getItem(SHELVES_KEY) || '[]');
     return Array.isArray(v) ? v.filter((s) => s && s.id && s.name) : [];
   } catch {
     return [];
@@ -145,7 +146,7 @@ export function loadShelves() {
 }
 export function saveShelves(list) {
   try {
-    localStorage.setItem(SHELVES_KEY, JSON.stringify(list));
+    preferences.setItem(SHELVES_KEY, JSON.stringify(list));
   } catch {
     /* not remembered */
   }
